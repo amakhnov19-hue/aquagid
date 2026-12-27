@@ -15,6 +15,19 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/managers", tags=["managers"])
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+from werkzeug.security import check_password_hash
+
+def verify_password(plain_password: str, password_hash: str) -> bool:
+    """Проверяет пароль по хэшу любого формата: новые bcrypt и старые scrypt."""
+    try:
+        if pwd_context.verify(plain_password, password_hash):
+            return True
+    except Exception:
+        pass
+    try:
+        return check_password_hash(password_hash, plain_password)
+    except Exception:
+        return False
 
 class RegisterRequest(BaseModel):
     email: EmailStr
@@ -85,7 +98,7 @@ from jose import JWTError, jwt
 from datetime import datetime, timedelta
 
 ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 7  # 7 дней
+ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24 * 30  # 30 дней
 
 class LoginRequest(BaseModel):
     login: EmailStr
@@ -130,8 +143,8 @@ async def login_manager(
     
     print(f"Manager found: {manager.email}")
     
-    # Проверяем пароль через werkzeug
-    if not check_password_hash(manager.password_hash, request.password):
+    # Проверяем пароль (оба формата хэшей)
+    if not verify_password(request.password, manager.password_hash):
         print("Password mismatch")
         raise HTTPException(status_code=401, detail="Неверный логин или пароль")
     
